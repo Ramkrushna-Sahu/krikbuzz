@@ -1,0 +1,94 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  fan
+  admin
+}
+
+enum MatchStatus {
+  live
+  completed
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  passwordHash String
+  name         String
+  role         Role          @default(fan)
+  createdAt    DateTime      @default(now())
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
+}
+
+model Match {
+  id           String        @id
+  title        String
+  teamA        String
+  teamB        String
+  oversLimit   Int           @default(20)
+  status       MatchStatus   @default(live)
+  createdAt    DateTime      @default(now())
+  balls        Ball[]
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
+}
+
+model Ball {
+  id          String   @id @default(cuid())
+  matchId     String
+  seq         Int
+  innings     Int      @default(1)
+  over        Int      // 1-based over number
+  ballInOver  Int      // 1-6 for legal balls
+  runs        Int      @default(0)
+  isWicket    Boolean  @default(false)
+  extraType   String?  // null, "wide", "noball"
+  batter      String
+  bowler      String
+  commentary  String?
+  createdAt   DateTime @default(now())
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, seq])
+  @@index([matchId, seq])
+}
+
+model Prediction {
+  id        String   @id @default(cuid())
+  matchId   String
+  userId    String
+  innings   Int
+  over      Int
+  bucket    String   // "0-5", "6-10", "11+"
+  points    Int?     // null until over finishes; 10 or 3 or 0
+  createdAt DateTime @default(now())
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, matchId, innings, over])
+  @@index([matchId, innings, over])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  matchId   String
+  userId    String
+  text      String
+  createdAt DateTime @default(now())
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, createdAt])
+}

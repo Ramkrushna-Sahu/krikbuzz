@@ -82,6 +82,11 @@ export default function HomePage() {
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
+          if (msg.type === "reset") {
+            lastSeqRef.current = 0;
+            setBalls([]);
+            return;
+          }
           if (msg.type === "ball" && msg.ball) {
             const incoming: BallRecord = msg.ball;
             setBalls((prev) => {
@@ -132,7 +137,7 @@ export default function HomePage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">
-              {match?.title || "IND vs AUS — Live Demo T20"}
+              {match?.title || "IND vs AUS — Live Demo T20"} · Inn {scoreboard.innings}
             </p>
             <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               {match?.teamA || "India"} vs {match?.teamB || "Australia"}
@@ -140,8 +145,8 @@ export default function HomePage() {
           </div>
           <span
             className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold ${connected
-                ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
-                : "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+              ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
+              : "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
               }`}
           >
             <span

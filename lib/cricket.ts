@@ -37,22 +37,27 @@ export function scorePredictionBucket(
 }
 
 export function computeScoreboard(balls: BallRecord[]) {
-  const runs = balls.reduce((sum, b) => sum + b.runs, 0);
-  const wickets = balls.filter((b) => b.isWicket).length;
-  const legalBalls = balls.filter((b) => isLegalBall(b.extraType)).length;
+  const lastSeq = balls.length > 0 ? balls[balls.length - 1].seq : 0;
+  const currentInnings = balls.length > 0 ? balls[balls.length - 1].innings : 1;
+  const inningsBalls = balls.filter((b) => b.innings === currentInnings);
+
+  const runs = inningsBalls.reduce((sum, b) => sum + b.runs, 0);
+  const wickets = inningsBalls.filter((b) => b.isWicket).length;
+  const legalBalls = inningsBalls.filter((b) => !b.extraType).length;
 
   const completedOvers = Math.floor(legalBalls / 6);
-  const remainingBalls = legalBalls % 6;
-  const oversDisplay = `${completedOvers}.${remainingBalls}`;
-  const runRate =
-    legalBalls > 0 ? Number(((runs / legalBalls) * 6).toFixed(2)) : 0;
+  const ballsInCurrentOver = legalBalls % 6;
+  const overs = `${completedOvers}.${ballsInCurrentOver}`;
+  const oversDecimal = legalBalls / 6;
+  const runRate = oversDecimal > 0 ? runs / oversDecimal : 0;
 
   return {
+    innings: currentInnings,
     runs,
     wickets,
-    legalBalls,
-    overs: oversDisplay,
+    overs,
     runRate,
-    lastSeq: balls.length > 0 ? balls[balls.length - 1].seq : 0,
+    lastSeq,
+    totalBalls: balls.length,
   };
 }

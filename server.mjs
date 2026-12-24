@@ -95,6 +95,20 @@ async function simulateOneBall(matchId = "demo") {
     orderBy: { seq: "desc" },
   });
 
+  // Reset demo match after 20 overs of innings 2 so scores and overs don't snowball
+  const shouldResetDemo =
+    matchId === "demo" &&
+    lastBall &&
+    lastBall.innings === 2 &&
+    lastBall.over >= 20 &&
+    lastBall.ballInOver === 6;
+
+  if (shouldResetDemo) {
+    await prisma.ball.deleteMany({ where: { matchId } });
+    broadcastToMatch(matchId, { type: "reset", matchId });
+    return simulateOneBall(matchId);
+  }
+
   const nextSeq = (lastBall?.seq ?? 0) + 1;
   let innings = lastBall?.innings ?? 1;
   let over = lastBall?.over ?? 1;

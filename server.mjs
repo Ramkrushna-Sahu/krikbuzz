@@ -180,12 +180,16 @@ app.prepare().then(() => {
 
   const wss = new WebSocketServer({ noServer: true });
 
+  const upgradeHandler = app.getUpgradeHandler();
+
   server.on("upgrade", (req, socket, head) => {
     const { pathname, query } = parse(req.url || "", true);
     if (pathname === "/ws") {
       wss.handleUpgrade(req, socket, head, (ws) => {
         wss.emit("connection", ws, query);
       });
+    } else if (dev && pathname?.startsWith("/_next/")) {
+      upgradeHandler(req, socket, head);
     } else {
       socket.destroy();
     }
@@ -193,13 +197,13 @@ app.prepare().then(() => {
 
   wss.on("connection", async (ws, query) => {
     const matchId = String(query.matchId || "demo");
-    const since = Number(query.since || 0);
+    const rawSince = query.since;
+    const since = rawSince === undefined ? -1 : Number(rawSince);
 
     addClient(matchId, ws);
 
     try {
-      // Replay every missed ball in order before live stream
-      if (!Number.isNaN(since) && since >= 0) {
+      if (Number.isFinite(since) && since >= 0) {
         const missed = await prisma.ball.findMany({
           where: { matchId, seq: { gt: since } },
           orderBy: { seq: "asc" },
@@ -220,7 +224,7 @@ app.prepare().then(() => {
 
   // Always-live demo ball simulator every 3 seconds
   let simRunning = false;
-  setInterval(async () => {
+  const simTimer = setInterval(async () => {
     if (simRunning) return;
     simRunning = true;
     try {
@@ -231,6 +235,17 @@ app.prepare().then(() => {
       simRunning = false;
     }
   }, 3000);
+
+  const shutdown = async () => {
+    clearInterval(simTimer);
+    wss.close();
+    server.close(async () => {
+      await prisma.$disconnect();
+      process.exit(0);
+    });
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 
   server.listen(port, hostname, () => {
     console.log(`> Krikbuzz Live ready on http://${hostname}:${port} (WS at /ws)`);

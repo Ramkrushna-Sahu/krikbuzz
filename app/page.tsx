@@ -110,16 +110,16 @@ export default function HomePage() {
 
   if (loading) {
     return (
-      <div className="space-y-4">
-        <div className="h-44 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-        <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+      <div className="space-y-5">
+        <div className="h-52 animate-pulse rounded-3xl border border-slate-200/80 bg-white" />
+        <div className="h-72 animate-pulse rounded-3xl border border-slate-200/80 bg-white" />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-800">
+      <div className="rounded-3xl border border-red-200 bg-red-50 p-6 text-red-800">
         <p className="font-semibold">Match Centre Error</p>
         <p className="mt-1 text-sm">{error}</p>
       </div>
@@ -128,54 +128,60 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.16)] sm:p-8">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">
               {match?.title || "IND vs AUS — Live Demo T20"}
             </p>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900 sm:text-3xl">
+            <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               {match?.teamA || "India"} vs {match?.teamB || "Australia"}
             </h1>
           </div>
           <span
-            className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${
-              connected
-                ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
-                : "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
-            }`}
+            className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold ${connected
+                ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
+                : "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+              }`}
           >
             <span
-              className={`h-2 w-2 rounded-full ${
-                connected ? "bg-emerald-600" : "bg-amber-500"
-              }`}
+              className={`h-2 w-2 rounded-full ${connected ? "animate-pulse bg-emerald-600" : "bg-amber-500"
+                }`}
             />
             {connected ? "Live Feed" : "Reconnecting..."}
           </span>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <div className="rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200/70">
-            <p className="text-xs font-medium text-slate-500">Runs / Wickets</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">
+        <div className="mt-7 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+          <div className="rounded-2xl border border-slate-200/70 bg-[#f8faf9] p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Score
+            </p>
+            <p className="tabular-nums mt-1.5 text-3xl font-bold text-slate-900">
               {scoreboard.runs}/{scoreboard.wickets}
             </p>
           </div>
-          <div className="rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200/70">
-            <p className="text-xs font-medium text-slate-500">Overs</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">
+          <div className="rounded-2xl border border-slate-200/70 bg-[#f8faf9] p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Overs
+            </p>
+            <p className="tabular-nums mt-1.5 text-3xl font-bold text-slate-900">
               {scoreboard.overs}
             </p>
           </div>
-          <div className="rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200/70">
-            <p className="text-xs font-medium text-slate-500">Run Rate</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">
+          <div className="rounded-2xl border border-slate-200/70 bg-[#f8faf9] p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Run Rate
+            </p>
+            <p className="tabular-nums mt-1.5 text-3xl font-bold text-slate-900">
               {scoreboard.runRate.toFixed(2)}
             </p>
           </div>
-          <div className="rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200/70">
-            <p className="text-xs font-medium text-slate-500">Sequence</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">
+          <div className="rounded-2xl border border-slate-200/70 bg-[#f8faf9] p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Ball Seq
+            </p>
+            <p className="tabular-nums mt-1.5 text-3xl font-bold text-emerald-700">
               #{scoreboard.lastSeq}
             </p>
           </div>
@@ -184,47 +190,58 @@ export default function HomePage() {
         <div className="mt-6 flex flex-wrap gap-3">
           <Link
             href="/predict"
-            className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+            className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition hover:bg-emerald-700"
           >
             Predictions &amp; Leaderboard
           </Link>
           <Link
             href="/chat"
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
           >
             Join Fan Chat
           </Link>
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-slate-900">Ball-by-Ball Feed</h2>
-          <span className="text-xs text-slate-500">Latest {recentBalls.length} deliveries</span>
+      <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-[0_14px_40px_-30px_rgba(15,23,42,0.14)] sm:p-8">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight text-slate-900">
+              Ball-by-Ball Feed
+            </h2>
+            <p className="text-xs text-slate-400">
+              Sequence-ordered deliveries synced over WebSocket
+            </p>
+          </div>
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+            Latest {recentBalls.length}
+          </span>
         </div>
 
         {recentBalls.length === 0 ? (
-          <p className="mt-4 text-sm text-slate-500">Waiting for the first delivery...</p>
+          <p className="py-10 text-center text-sm text-slate-400">
+            Waiting for the first delivery...
+          </p>
         ) : (
-          <ul className="mt-4 divide-y divide-slate-100">
+          <ul className="mt-3 divide-y divide-slate-100">
             {recentBalls.map((b) => {
               const badge = b.isWicket
-                ? "bg-red-100 text-red-700"
+                ? "bg-red-100 text-red-700 ring-1 ring-red-200"
                 : b.runs === 6
-                ? "bg-emerald-600 text-white"
-                : b.runs === 4
-                ? "bg-emerald-100 text-emerald-800"
-                : "bg-slate-100 text-slate-700";
+                  ? "bg-emerald-600 text-white"
+                  : b.runs === 4
+                    ? "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200"
+                    : "bg-slate-100 text-slate-700";
 
               return (
                 <li
                   key={b.seq}
-                  className="flex items-start justify-between gap-4 py-3"
+                  className="flex items-start justify-between gap-4 py-3.5"
                 >
-                  <div>
-                    <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                      <span>
-                        Over {b.over}.{b.ballInOver}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-400">
+                      <span className="tabular-nums font-semibold text-slate-700">
+                        {b.over}.{b.ballInOver}
                       </span>
                       <span>·</span>
                       <span>
@@ -236,7 +253,7 @@ export default function HomePage() {
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${badge}`}
+                    className={`tabular-nums shrink-0 rounded-full px-3 py-1 text-xs font-bold ${badge}`}
                   >
                     {b.isWicket ? "W" : b.runs}
                   </span>

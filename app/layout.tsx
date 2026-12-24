@@ -5,6 +5,7 @@ import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { Toaster } from 'react-hot-toast';
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -38,6 +39,27 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <body className="min-h-dvh bg-[#f6f8f7] font-sans text-slate-900 antialiased selection:bg-emerald-100 selection:text-emerald-900">
         <AuthProvider>
+          <Toaster
+            position="top-right"
+            toastOptions={{
+              duration: 4000,
+              style: {
+                background: "#ffffff",
+                color: "#0f172a",
+                border: "1px solid #e2e8f0",
+                borderRadius: "16px",
+                padding: "12px 16px",
+                fontSize: "14px",
+                boxShadow: "0 14px 35px -18px rgba(15, 23, 42, 0.25)",
+              },
+              success: {
+                iconTheme: {
+                  primary: "#059669",
+                  secondary: "#ecfdf5",
+                },
+              },
+            }}
+          />
           <div className="flex min-h-dvh flex-col">
             <Navbar />
             <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-8 sm:px-6 sm:py-10">

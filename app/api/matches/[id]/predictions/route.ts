@@ -32,6 +32,21 @@ export async function POST(
 
     const { innings, over, bucket } = parsed.data;
 
+    // Ensure match exists so FK inserts don't fail with P2003
+    await prisma.match.upsert({
+      where: { id: matchId },
+      update: {},
+      create: {
+        id: matchId,
+        title: "IND vs AUS — Live Demo T20",
+        teamA: "India",
+        teamB: "Australia",
+        oversLimit: 20,
+        status: "live",
+        currentCycle: 1,
+      },
+    });
+
     // 1. Check if over has already started (lock check)
     const startedBall = await prisma.ball.findFirst({
       where: { matchId, innings, over },
@@ -58,10 +73,17 @@ export async function POST(
 
     return NextResponse.json({ prediction }, { status: 201 });
   } catch (err: any) {
+    console.error("POST /api/matches/[id]/predictions failed:", err);
     if (err?.code === "P2002") {
       return NextResponse.json(
         { error: "You already predicted for this over" },
         { status: 409 }
+      );
+    }
+    if (err?.code === "P2003") {
+      return NextResponse.json(
+        { error: "Invalid match or user reference. Please sign in again." },
+        { status: 400 }
       );
     }
     return NextResponse.json(

@@ -1,8 +1,13 @@
 import { PrismaClient } from "@prisma/client";
 
+type BallsCacheEntry = {
+  expiresAt: number;
+  balls: unknown[];
+};
+
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
-  krikbuzzBallsCache?: Map<string, { expiresAt: number; balls: unknown[] }>;
+  krikbuzzBallsCache?: Map<string, BallsCacheEntry>;
 };
 
 export const prisma =
@@ -17,7 +22,7 @@ if (process.env.NODE_ENV !== "production") {
 
 const ballsCache =
   globalForPrisma.krikbuzzBallsCache ??
-  (globalForPrisma.krikbuzzBallsCache = new Map());
+  (globalForPrisma.krikbuzzBallsCache = new Map<string, BallsCacheEntry>());
 
 export function getCachedBalls<T>(key: string): T[] | null {
   const entry = ballsCache.get(key);

@@ -4,6 +4,7 @@ import { parse } from "url";
 import next from "next";
 import { WebSocketServer, WebSocket } from "ws";
 import { PrismaClient } from "@prisma/client";
+import {invalidateBallsCache} from '@lib/prisma';
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = "0.0.0.0";
@@ -218,9 +219,15 @@ app.prepare().then(() => {
 
     try {
       if (Number.isFinite(since) && since >= 0) {
+        // Inside simulateOneBall after deleteMany:
+        invalidateBallsCache(matchId);
+
+        // Inside simulateOneBall after ball.create:
+        invalidateBallsCache(matchId);
         const missed = await prisma.ball.findMany({
           where: { matchId, seq: { gt: since } },
           orderBy: { seq: "asc" },
+          take: 100,
         });
         for (const ball of missed) {
           if (ws.readyState === WebSocket.OPEN) {

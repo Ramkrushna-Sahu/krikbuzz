@@ -13,12 +13,14 @@ const USER_KEY = "krikbuzz_user";
 export function saveAuth(token: string, user: ClientUser) {
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(USER_KEY, JSON.stringify(user));
+    document.cookie = `${TOKEN_KEY}=${encodeURIComponent(token)}; Path=/; Max-Age=${60 * 60 * 24 * 7}; SameSite=Lax`;
     window.dispatchEvent(new Event("krikbuzz-auth-change"));
 }
 
 export function clearAuth() {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
+    document.cookie = `${TOKEN_KEY}=; Path=/; Max-Age=0; SameSite=Lax`;
     window.dispatchEvent(new Event("krikbuzz-auth-change"));
 }
 

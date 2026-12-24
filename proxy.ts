@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
 
-const PROTECTED_PREFIXES = ["/predict", "/chat", "/admin", "ask"];
+const PROTECTED_PREFIXES = ["/predict", "/chat", "/admin", "/ask"];
 const ADMIN_PREFIXES = ["/admin"];
 
 const secret = new TextEncoder().encode(

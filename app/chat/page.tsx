@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -14,6 +15,17 @@ type ChatMsg = {
 
 let inflightChatLoad: Promise<{ cycle: number; messages: ChatMsg[] }> | null = null;
 
+function formatTime(iso: string) {
+    try {
+        return new Date(iso).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+        });
+    } catch {
+        return "";
+    }
+}
+
 export default function ChatPage() {
     const { user } = useAuth();
     const [messages, setMessages] = useState<ChatMsg[]>([]);
@@ -21,12 +33,33 @@ export default function ChatPage() {
     const [text, setText] = useState("");
     const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
+    const [chatError, setChatError] = useState<string | null>(null);
 
     const cycleRef = useRef(1);
     const wsRef = useRef<WebSocket | null>(null);
+    const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const bottomRef = useRef<HTMLDivElement | null>(null);
+
+    function clearChatError() {
+        if (errorTimerRef.current) {
+            clearTimeout(errorTimerRef.current);
+            errorTimerRef.current = null;
+        }
+        setChatError(null);
+    }
+
+    function showChatError(msg: string) {
+        if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+        setChatError(msg);
+        errorTimerRef.current = setTimeout(() => {
+            setChatError(null);
+            errorTimerRef.current = null;
+        }, 5000);
+    }
 
     useEffect(() => {
         let active = true;
+        let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
         async function load() {
             try {
@@ -53,6 +86,7 @@ export default function ChatPage() {
         }
 
         function connectWs() {
+            if (!active) return;
             const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
             const ws = new WebSocket(`${protocol}//${window.location.host}/ws?matchId=demo`);
             wsRef.current = ws;
@@ -65,11 +99,13 @@ export default function ChatPage() {
                         cycleRef.current = nextCycle;
                         setCycle(nextCycle);
                         setMessages([]);
+                        clearChatError();
                         return;
                     }
                     if (msg.type === "chat" && msg.message) {
                         const incoming: ChatMsg = msg.message;
                         if (incoming.cycle !== cycleRef.current) return;
+                        clearChatError();
                         setMessages((prev) =>
                             prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
                         );
@@ -78,6 +114,11 @@ export default function ChatPage() {
                     // ignore malformed frame
                 }
             };
+
+            ws.onclose = () => {
+                if (!active) return;
+                reconnectTimer = setTimeout(connectWs, 2000);
+            };
         }
 
         load();
@@ -85,9 +126,20 @@ export default function ChatPage() {
 
         return () => {
             active = false;
+            if (reconnectTimer) clearTimeout(reconnectTimer);
             wsRef.current?.close();
         };
     }, []);
+
+    useEffect(() => {
+        return () => {
+            if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+        };
+    }, []);
+
+    useEffect(() => {
+        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, [messages.length]);
 
     async function handleSend(e: FormEvent) {
         e.preventDefault();
@@ -95,6 +147,7 @@ export default function ChatPage() {
         if (!trimmed || sending) return;
 
         setSending(true);
+        clearChatError();
         try {
             const { data } = await api.post("/api/matches/demo/chat", {
                 author: user?.name || "Fan",
@@ -106,57 +159,153 @@ export default function ChatPage() {
                     prev.some((m) => m.id === data.message.id) ? prev : [...prev, data.message]
                 );
             }
+        } catch (err: any) {
+            const status = err?.response?.status;
+            const serverMsg = err?.response?.data?.error;
+            const msg =
+                serverMsg ||
+                (status === 429
+                    ? "Too many messages (5 / 10s). Wait a moment."
+                    : "Could not send message. Try rephrasing.");
+            showChatError(msg);
         } finally {
             setSending(false);
         }
     }
 
+    const currentAuthor = user?.name || "Fan";
+
     return (
-        <section className="mx-auto max-w-xl rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div>
-                    <h1 className="text-xl font-bold text-slate-900">Fan Chat</h1>
-                    <p className="text-xs text-slate-500">
-                        Match #{cycle} · Limit: 5 messages / 10s · AI moderated
-                    </p>
-                </div>
-            </div>
-
-            <div className="mt-4 space-y-3">
-                {loading ? (
-                    <div className="h-36 animate-pulse rounded-2xl bg-slate-100" />
-                ) : messages.length === 0 ? (
-                    <p className="rounded-2xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400">
-                        New match started — say something about this over.
-                    </p>
-                ) : (
-                    messages.map((m) => (
-                        <div
-                            key={m.id}
-                            className="rounded-2xl border border-slate-200/70 bg-[#f5f8f7] px-4 py-3"
-                        >
-                            <p className="text-xs font-semibold text-emerald-700">{m.author}</p>
-                            <p className="mt-0.5 text-sm text-slate-800">{m.text}</p>
+        <div className="mx-auto flex h-[calc(100dvh-5.5rem)] max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-[#f6f8f7] shadow-sm">
+            {/* Slim App Header */}
+            <header className="flex items-center justify-between border-b border-emerald-900/70 bg-gradient-to-r from-black via-emerald-950 to-emerald-900 px-4 py-3.5 text-white sm:px-5">
+                <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/20 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/40">
+                        #{cycle}
+                    </span>
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                            <h1 className="truncate text-sm font-bold text-white sm:text-base">
+                                Stadium Fan Chat
+                            </h1>
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 ring-1 ring-emerald-400/35">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                                AI Guard
+                            </span>
                         </div>
-                    ))
+                        <p className="truncate text-[11px] text-emerald-200/75">
+                            5 msgs / 10s · Auto-clears on new match cycle
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                    <Link
+                        href="/ask"
+                        className="rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black transition hover:bg-emerald-400"
+                    >
+                        Ask AI
+                    </Link>
+                    <Link
+                        href="/"
+                        className="rounded-xl border border-emerald-400/25 bg-black/30 px-2.5 py-1.5 text-xs font-medium text-emerald-100 transition hover:bg-black/50"
+                    >
+                        Live
+                    </Link>
+                </div>
+            </header>
+
+            {/* Message Feed */}
+            <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-4 sm:px-5">
+                {loading ? (
+                    <div className="space-y-2.5">
+                        <div className="h-14 w-2/3 animate-pulse rounded-2xl bg-white" />
+                        <div className="ml-auto h-14 w-1/2 animate-pulse rounded-2xl bg-emerald-100/70" />
+                        <div className="h-14 w-3/4 animate-pulse rounded-2xl bg-white" />
+                    </div>
+                ) : messages.length === 0 ? (
+                    <div className="flex h-full flex-col items-center justify-center text-center">
+                        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-5">
+                            <p className="text-sm font-semibold text-slate-700">
+                                Match #{cycle} room is fresh
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                                Drop a reaction for the current over.
+                            </p>
+                        </div>
+                    </div>
+                ) : (
+                    messages.map((m, idx) => {
+                        const isMine = m.author === currentAuthor;
+                        const prevSame = idx > 0 && messages[idx - 1].author === m.author;
+
+                        return (
+                            <div
+                                key={m.id}
+                                className={`flex flex-col ${isMine ? "items-end" : "items-start"}`}
+                            >
+                                {!prevSame && (
+                                    <span className="mb-1 px-1.5 text-[11px] font-semibold text-slate-500">
+                                        {isMine ? "You" : m.author}
+                                    </span>
+                                )}
+                                <div
+                                    className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm leading-snug shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${isMine
+                                        ? "rounded-tr-md bg-slate-900 text-white"
+                                        : "rounded-tl-md border border-slate-200/80 bg-white text-slate-800"
+                                        }`}
+                                >
+                                    <p className="break-words">{m.text}</p>
+                                    <p
+                                        className={`mt-1 text-right text-[10px] tabular-nums ${isMine ? "text-slate-400" : "text-slate-400"
+                                            }`}
+                                    >
+                                        {formatTime(m.createdAt)}
+                                    </p>
+                                </div>
+                            </div>
+                        );
+                    })
                 )}
+                <div ref={bottomRef} />
             </div>
 
-            <form onSubmit={handleSend} className="mt-4 flex gap-2.5">
+            {/* Floating Error Toast Bar */}
+            {chatError && (
+                <div className="mx-4 mb-2 flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-700 sm:mx-5">
+                    <span>{chatError}</span>
+                    <button
+                        type="button"
+                        onClick={clearChatError}
+                        className="shrink-0 rounded-lg bg-rose-100 px-2 py-0.5 font-semibold text-rose-800 hover:bg-rose-200"
+                    >
+                        Dismiss
+                    </button>
+                </div>
+            )}
+
+            {/* Docked Composer */}
+            <form
+                onSubmit={handleSend}
+                className="flex items-center gap-2 border-t border-slate-200/80 bg-white p-3 sm:px-4"
+            >
                 <input
                     value={text}
-                    onChange={(e) => setText(e.target.value)}
-                    placeholder="Say something about this match..."
-                    className="flex-1 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                    onChange={(e) => {
+                        setText(e.target.value);
+                        if (chatError) clearChatError();
+                    }}
+                    placeholder="Type a message for the stands..."
+                    className="flex-1 rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none"
                 />
                 <button
                     type="submit"
-                    disabled={sending}
-                    className="rounded-2xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                    disabled={sending || !text.trim()}
+                    className="rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
                 >
-                    Send
+                    {sending ? "..." : "Send"}
                 </button>
             </form>
-        </section>
+        </div>
     );
 }

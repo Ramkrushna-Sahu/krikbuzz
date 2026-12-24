@@ -1,456 +1,251 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import axios from "axios";
-import toast from "react-hot-toast";
+import { FormEvent, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 
-type Row = {
-    rank: number;
-    userId: string;
-    name: string;
-    points: number;
-    predictionsCount: number;
+type Bucket = "0-5" | "6-10" | "11+";
+
+type PredictionItem = {
+    id: string;
+    innings: number;
+    over: number;
+    bucket: Bucket;
+    pointsAwarded: number | null;
+    status?: string;
 };
 
+const MATCH_ID = "demo";
+const BUCKETS: { value: Bucket; label: string; hint: string }[] = [
+    { value: "0-5", label: "0–5 runs", hint: "Tight over / wicket" },
+    { value: "6-10", label: "6–10 runs", hint: "Balanced over" },
+    { value: "11+", label: "11+ runs", hint: "Boundary blitz" },
+];
+
 export default function PredictPage() {
-    const { user, isAuthenticated, hydrated } = useAuth();
+    const { user } = useAuth();
     const [innings, setInnings] = useState(1);
-    const [over, setOver] = useState(2);
-    const [bucket, setBucket] = useState<"0-5" | "6-10" | "11+">("6-10");
-    const [statusMsg, setStatusMsg] = useState<string | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    const [over, setOver] = useState(1);
+    const [bucket, setBucket] = useState<Bucket>("6-10");
+    const [history, setHistory] = useState<PredictionItem[]>([]);
     const [submitting, setSubmitting] = useState(false);
-    const [leaderboard, setLeaderboard] = useState<Row[]>([]);
+    const [feedback, setFeedback] = useState<{
+        type: "ok" | "err";
+        text: string;
+    } | null>(null);
 
-    const knownRowsRef = useRef(new Map());
-    const initializedRef = useRef(false);
-
-    const loadLeaderboard = useCallback(
-        async (opts?: { celebrateOnChange?: boolean }) => {
-            try {
-                const { data } = await api.get("/api/matches/demo/leaderboard");
-                const rows: Row[] = data.leaderboard || [];
-                setLeaderboard(rows);
-
-                const nextMap = new Map<string, Row>();
-                for (const row of rows) {
-                    nextMap.set(row.userId, row);
-                }
-
-                const currentUserId = user?.id ?? user?.email ?? user?.name;
-                if (initializedRef.current && opts?.celebrateOnChange && currentUserId) {
-                    const prevRow = knownRowsRef.current.get(currentUserId);
-                    const newRow = nextMap.get(currentUserId);
-
-                    if (!prevRow && newRow) {
-                        toast.success(
-                            `Congratulations ${newRow.name}! You're on the leaderboard at #${newRow.rank} with ${newRow.points} pts.`
-                        );
-                    } else if (prevRow && newRow && newRow.points > prevRow.points) {
-                        toast.success(
-                            `Congrats ${newRow.name}! Your score jumped to ${newRow.points} pts (Rank #${newRow.rank}).`
-                        );
-                    }
-                }
-
-                knownRowsRef.current = nextMap;
-                initializedRef.current = true;
-            } catch {
-                // keep current rows on transient failure
+    async function loadPredictions() {
+        try {
+            const { data } = await api.get(`/api/matches/${MATCH_ID}/predictions`);
+            if (Array.isArray(data?.predictions)) {
+                setHistory(data.predictions);
             }
-        },
-        [user]
-    );
+        } catch {
+            // Keep current list if endpoint is still warming up
+        }
+    }
 
     useEffect(() => {
-        loadLeaderboard();
-        const interval = setInterval(() => {
-            loadLeaderboard({ celebrateOnChange: true });
-        }, 8000);
-        return () => clearInterval(interval);
-    }, [loadLeaderboard]);
+        loadPredictions();
+    }, []);
 
-    async function submitPrediction() {
-        setError(null);
-        setStatusMsg(null);
+    async function handleSubmit(e: FormEvent) {
+        e.preventDefault();
+        if (submitting) return;
+
+        const clampedOver = Math.min(20, Math.max(1, Number(over) || 1));
+        setOver(clampedOver);
         setSubmitting(true);
+        setFeedback(null);
+
         try {
-            await api.post("/api/matches/demo/predictions", {
+            await api.post(`/api/matches/${MATCH_ID}/predictions`, {
                 innings,
-                over,
+                over: clampedOver,
                 bucket,
             });
-            setStatusMsg(
-                `Prediction locked for Innings ${innings}, Over ${over} (${bucket}).`
-            );
-            toast.success(`Locked ${bucket} for Innings ${innings}, Over ${over}.`);
-            await loadLeaderboard({ celebrateOnChange: true });
-        } catch (err: unknown) {
-            const msg = axios.isAxiosError(err)
-                ? err.response?.data?.error || "Could not submit prediction"
-                : "Could not submit prediction";
-            setError(msg);
-            toast.error(msg);
+            setFeedback({
+                type: "ok",
+                text: `Locked ${bucket} for Innings ${innings}, Over ${clampedOver}.`,
+            });
+            await loadPredictions();
+        } catch (err: any) {
+            const status = err?.response?.status;
+            const msg =
+                err?.response?.data?.error ||
+                (status === 409
+                    ? "Over already locked or duplicate prediction."
+                    : "Could not submit prediction.");
+            setFeedback({ type: "err", text: msg });
         } finally {
             setSubmitting(false);
         }
     }
 
-    if (hydrated && !isAuthenticated) {
-        return (
-            <div className="flex flex-1 items-center justify-center py-6">
-                <div className="w-full max-w-md rounded-3xl border border-slate-200/90 bg-white p-8 text-center shadow-[0_18px_50px_-24px_rgba(15,23,42,0.16)]">
-                    <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200/70">
-                        Fan Pass Required
-                    </span>
-                    <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
-                        Sign In Required
-                    </h1>
-                    <p className="mt-2 text-sm text-slate-500">
-                        Log in to lock over predictions and compete on the live leaderboard.
-                    </p>
-                    <Link
-                        href="/login?next=/predict"
-                        className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition hover:bg-emerald-700"
-                    >
-                        Go to Sign In
-                    </Link>
-                </div>
-            </div>
-        );
-    }
-
     return (
-        <div className="grid gap-6 lg:grid-cols-12">
-            <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.16)] sm:p-8 lg:col-span-6">
-                <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200/70">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
-                    Over Predictor
-                </div>
-                <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
-                    Predict Next Over Runs
-                </h1>
-                <p className="mt-1.5 text-sm text-slate-500">
-                    Exact bucket = 10 pts · Adjacent bucket = 3 pts. Locked once the over starts.
-                </p>
-
-                {statusMsg && (
-                    <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-                        {statusMsg}
-                    </div>
-                )}
-                {error && (
-                    <div className="mt-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-                        {error}
-                    </div>
-                )}
-
-                <div className="mt-6 grid grid-cols-2 gap-4">
-                    <div>
-                        <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                            Innings
-                        </label>
-                        <select
-                            value={innings}
-                            onChange={(e) => setInnings(Number(e.target.value))}
-                            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-medium text-slate-900 transition focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-emerald-600/10"
-                        >
-                            <option value={1}>1st Innings</option>
-                            <option value={2}>2nd Innings</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                            Over
-                        </label>
-                        <input
-                            type="number"
-                            min={1}
-                            max={20}
-                            value={over}
-                            onChange={(e) => {
-                                const raw = e.target.value.replace(/^0+(?=\d)/, "");
-                                const next = raw === "" ? 1 : Number(raw);
-                                setOver(Math.min(20, Math.max(1, next)));
-                            }}
-                            className="tabular-nums mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-medium text-slate-900 transition focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-emerald-600/10"
-                        />
-                    </div>
-                </div>
-
-                <div className="mt-5">
-                    <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Run Bucket
+        <div className="mx-auto max-w-5xl space-y-6 pb-10">
+            {/* Hero Header */}
+            <section className="overflow-hidden rounded-3xl border border-slate-200/90 bg-gradient-to-br from-emerald-950 via-emerald-900 to-slate-900 p-6 text-white shadow-sm sm:p-8">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-2 rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-300/30">
+                        <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                        Over Predictions · Demo Match
                     </span>
-                    <div className="mt-2 grid grid-cols-3 gap-2.5">
-                        {(["0-5", "6-10", "11+"] as const).map((b) => (
-                            <button
-                                key={b}
-                                type="button"
-                                onClick={() => setBucket(b)}
-                                className={`tabular-nums rounded-xl border py-3 text-sm font-semibold transition ${bucket === b
-                                        ? "border-emerald-600 bg-emerald-600 text-white shadow-sm shadow-emerald-600/20"
-                                        : "border-slate-200 bg-[#f8faf9] text-slate-700 hover:border-slate-300 hover:bg-slate-100/70"
-                                    }`}
-                            >
-                                {b}
-                            </button>
-                        ))}
+                    <div className="flex gap-2">
+                        <Link
+                            href="/"
+                            className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/15"
+                        >
+                            Live Score
+                        </Link>
+                        <Link
+                            href="/chat"
+                            className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
+                        >
+                            Fan Chat
+                        </Link>
                     </div>
                 </div>
 
-                <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={submitPrediction}
-                    className="mt-6 w-full rounded-xl bg-slate-900 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
-                >
-                    {submitting ? "Locking Prediction..." : "Lock Prediction"}
-                </button>
+                <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">
+                    Call the Next Over
+                </h1>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-emerald-50/90">
+                    Lock a run bucket before the first delivery lands. Exact matches earn
+                    +10 pts, adjacent buckets earn +3 pts.
+                </p>
             </section>
 
-            <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.16)] sm:p-8 lg:col-span-6">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                    <div>
-                        <h2 className="text-2xl font-bold tracking-tight text-slate-900">
-                            Leaderboard
-                        </h2>
-                        <p className="mt-0.5 text-xs text-slate-400">
-                            Updates automatically as overs get scored
+            <section className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
+                {/* Form Card */}
+                <form
+                    onSubmit={handleSubmit}
+                    className="space-y-5 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm"
+                >
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <div>
+                            <h2 className="text-lg font-bold text-slate-900">
+                                Submit Prediction
+                            </h2>
+                            <p className="text-xs text-slate-500">
+                                Playing as {user?.name || "Guest Fan"}
+                            </p>
+                        </div>
+                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                            1–20 Overs
+                        </span>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <label className="block">
+                            <span className="text-xs font-semibold text-slate-600">
+                                Innings
+                            </span>
+                            <select
+                                value={innings}
+                                onChange={(e) => setInnings(Number(e.target.value))}
+                                className="mt-1.5 w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 focus:border-emerald-600 focus:outline-none"
+                            >
+                                <option value={1}>1st Innings</option>
+                                <option value={2}>2nd Innings</option>
+                            </select>
+                        </label>
+
+                        <label className="block">
+                            <span className="text-xs font-semibold text-slate-600">
+                                Over (1–20)
+                            </span>
+                            <input
+                                type="number"
+                                min={1}
+                                max={20}
+                                value={over}
+                                onChange={(e) => setOver(Number(e.target.value))}
+                                className="mt-1.5 w-full rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-800 tabular-nums focus:border-emerald-600 focus:outline-none"
+                            />
+                        </label>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-3">
+                        {BUCKETS.map((b) => {
+                            const active = bucket === b.value;
+                            return (
+                                <button
+                                    key={b.value}
+                                    type="button"
+                                    onClick={() => setBucket(b.value)}
+                                    className={`rounded-2xl border p-3.5 text-left transition ${active
+                                            ? "border-emerald-600 bg-emerald-50/80 ring-1 ring-emerald-600"
+                                            : "border-slate-200 bg-[#f5f8f7] hover:border-emerald-300"
+                                        }`}
+                                >
+                                    <p className="text-sm font-bold text-slate-900 tabular-nums">
+                                        {b.label}
+                                    </p>
+                                    <p className="mt-0.5 text-xs text-slate-500">{b.hint}</p>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    {feedback && (
+                        <div
+                            className={`rounded-2xl border px-4 py-3 text-xs font-medium ${feedback.type === "ok"
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                    : "border-rose-200 bg-rose-50 text-rose-700"
+                                }`}
+                        >
+                            {feedback.text}
+                        </div>
+                    )}
+
+                    <button
+                        type="submit"
+                        disabled={submitting}
+                        className="w-full rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                    >
+                        {submitting ? "Locking..." : "Lock Prediction"}
+                    </button>
+                </form>
+
+                {/* Recent Picks */}
+                <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
+                    <div className="border-b border-slate-100 pb-3">
+                        <h2 className="text-lg font-bold text-slate-900">Your Picks</h2>
+                        <p className="text-xs text-slate-500">
+                            Updates automatically after over completion
                         </p>
                     </div>
-                    <span className="tabular-nums rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                        {leaderboard.length} fans
-                    </span>
-                </div>
 
-                <div className="mt-4 overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                        <thead>
-                            <tr className="border-b border-slate-200/80 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                                <th className="py-2.5">Rank</th>
-                                <th className="py-2.5">Fan</th>
-                                <th className="py-2.5">Picks</th>
-                                <th className="py-2.5 text-right">Points</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {leaderboard.map((row) => (
-                                <tr
-                                    key={row.userId}
-                                    className="transition hover:bg-emerald-50/40"
+                    <div className="mt-4 max-h-[22rem] space-y-2.5 overflow-y-auto pr-1">
+                        {history.length === 0 ? (
+                            <p className="rounded-2xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400">
+                                No predictions locked yet.
+                            </p>
+                        ) : (
+                            history.map((item) => (
+                                <div
+                                    key={item.id}
+                                    className="flex items-center justify-between rounded-2xl border border-slate-200/70 bg-[#f5f8f7] px-4 py-3 text-sm"
                                 >
-                                    <td className="tabular-nums py-3 font-semibold text-slate-900">
-                                        #{row.rank}
-                                    </td>
-                                    <td className="py-3 font-medium text-slate-800">
-                                        {row.name}
-                                    </td>
-                                    <td className="tabular-nums py-3 text-slate-500">
-                                        {row.predictionsCount}
-                                    </td>
-                                    <td className="tabular-nums py-3 text-right font-bold text-emerald-700">
-                                        {row.points}
-                                    </td>
-                                </tr>
-                            ))}
-                            {leaderboard.length === 0 && (
-                                <tr>
-                                    <td
-                                        colSpan={4}
-                                        className="py-10 text-center text-sm text-slate-400"
-                                    >
-                                        Scored predictions will appear here after an over finishes.
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
+                                    <div>
+                                        <p className="font-semibold text-slate-900 tabular-nums">
+                                            Inn {item.innings} · Over {item.over}
+                                        </p>
+                                        <p className="text-xs text-slate-500">Bucket: {item.bucket}</p>
+                                    </div>
+                                    <span className="rounded-xl bg-white px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-slate-200 tabular-nums">
+                                        {item.pointsAwarded === null
+                                            ? "Pending"
+                                            : `+${item.pointsAwarded} pts`}
+                                    </span>
+                                </div>
+                            ))
+                        )}
+                    </div>
                 </div>
             </section>
         </div>
     );
 }
-
-
-
-
-// "use client";
-
-// import Link from "next/link";
-// import { useCallback, useEffect, useState } from "react";
-// import axios from "axios";
-// import { api } from "@/lib/api";
-// import { useAuth } from "@/contexts/AuthContext";
-
-// type Row = {
-//     rank: number;
-//     userId: string;
-//     name: string;
-//     points: number;
-//     predictionsCount: number;
-// };
-
-// export default function PredictPage() {
-//     const { isAuthenticated, hydrated } = useAuth();
-//     const [innings, setInnings] = useState(1);
-//     const [over, setOver] = useState(2);
-//     const [bucket, setBucket] = useState<"0-5" | "6-10" | "11+">("6-10");
-//     const [statusMsg, setStatusMsg] = useState<string | null>(null);
-//     const [error, setError] = useState<string | null>(null);
-//     const [leaderboard, setLeaderboard] = useState<Row[]>([]);
-
-//     const loadLeaderboard = useCallback(async () => {
-//         try {
-//             const { data } = await api.get("/api/matches/demo/leaderboard");
-//             setLeaderboard(data.leaderboard || []);
-//         } catch {
-//             // keep current rows on transient failure
-//         }
-//     }, []);
-
-//     useEffect(() => {
-//         loadLeaderboard();
-//     }, [loadLeaderboard]);
-
-//     async function submitPrediction() {
-//         setError(null);
-//         setStatusMsg(null);
-//         try {
-//             await api.post("/api/matches/demo/predictions", { innings, over, bucket });
-//             setStatusMsg(`Prediction locked for Innings ${innings}, Over ${over} (${bucket}).`);
-//             loadLeaderboard();
-//         } catch (err: unknown) {
-//             if (axios.isAxiosError(err)) {
-//                 setError(err.response?.data?.error || "Could not submit prediction");
-//             } else {
-//                 setError("Could not submit prediction");
-//             }
-//         }
-//     }
-
-//     if (hydrated && !isAuthenticated) {
-//         return (
-//             <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-//                 <h1 className="text-xl font-bold text-slate-900">Sign In Required</h1>
-//                 <p className="mt-2 text-sm text-slate-500">
-//                     Log in to submit over predictions and compete on the leaderboard.
-//                 </p>
-//                 <Link
-//                     href="/login?next=/predict"
-//                     className="mt-5 inline-block rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
-//                 >
-//                     Go to Sign In
-//                 </Link>
-//             </div>
-//         );
-//     }
-
-//     return (
-//         <div className="grid gap-6 lg:grid-cols-2">
-//             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-//                 <h1 className="text-xl font-bold text-slate-900">Predict Next Over Runs</h1>
-//                 <p className="mt-1 text-sm text-slate-500">
-//                     Exact bucket = 10 pts · Adjacent bucket = 3 pts. Locked once the over starts.
-//                 </p>
-
-//                 {statusMsg && (
-//                     <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-//                         {statusMsg}
-//                     </div>
-//                 )}
-//                 {error && (
-//                     <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
-//                         {error}
-//                     </div>
-//                 )}
-
-//                 <div className="mt-5 grid grid-cols-2 gap-4">
-//                     <div>
-//                         <label className="block text-xs font-semibold text-slate-600">Innings</label>
-//                         <select
-//                             value={innings}
-//                             onChange={(e) => setInnings(Number(e.target.value))}
-//                             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-//                         >
-//                             <option value={1}>1st Innings</option>
-//                             <option value={2}>2nd Innings</option>
-//                         </select>
-//                     </div>
-//                     <div>
-//                         <label className="block text-xs font-semibold text-slate-600">Over</label>
-//                         <input
-//                             type="number"
-//                             min={1}
-//                             max={20}
-//                             value={over}
-//                             onChange={(e) => setOver(Number(e.target.value))}
-//                             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-//                         />
-//                     </div>
-//                 </div>
-
-//                 <div className="mt-4 flex gap-2.5">
-//                     {(["0-5", "6-10", "11+"] as const).map((b) => (
-//                         <button
-//                             key={b}
-//                             type="button"
-//                             onClick={() => setBucket(b)}
-//                             className={`flex-1 rounded-xl border py-2.5 text-sm font-semibold ${bucket === b
-//                                     ? "border-emerald-600 bg-emerald-600 text-white"
-//                                     : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-//                                 }`}
-//                         >
-//                             {b}
-//                         </button>
-//                     ))}
-//                 </div>
-
-//                 <button
-//                     onClick={submitPrediction}
-//                     className="mt-5 w-full rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
-//                 >
-//                     Lock Prediction
-//                 </button>
-//             </section>
-
-//             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-//                 <h2 className="text-xl font-bold text-slate-900">Leaderboard</h2>
-//                 <div className="mt-4 overflow-x-auto">
-//                     <table className="w-full text-left text-sm">
-//                         <thead>
-//                             <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-//                                 <th className="py-2">Rank</th>
-//                                 <th className="py-2">Fan</th>
-//                                 <th className="py-2">Picks</th>
-//                                 <th className="py-2 text-right">Points</th>
-//                             </tr>
-//                         </thead>
-//                         <tbody className="divide-y divide-slate-100">
-//                             {leaderboard.map((row) => (
-//                                 <tr key={row.userId}>
-//                                     <td className="py-2.5 font-semibold">#{row.rank}</td>
-//                                     <td className="py-2.5">{row.name}</td>
-//                                     <td className="py-2.5 text-slate-500">{row.predictionsCount}</td>
-//                                     <td className="py-2.5 text-right font-bold text-emerald-700">
-//                                         {row.points}
-//                                     </td>
-//                                 </tr>
-//                             ))}
-//                             {leaderboard.length === 0 && (
-//                                 <tr>
-//                                     <td colSpan={4} className="py-6 text-center text-slate-500">
-//                                         Scored predictions will appear here after an over finishes.
-//                                     </td>
-//                                 </tr>
-//                             )}
-//                         </tbody>
-//                     </table>
-//                 </div>
-//             </section>
-//         </div>
-//     );
-// }

@@ -1,12 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 
-type ChatTurn = {
+type QaEntry = {
     id: string;
-    role: "user" | "assistant";
-    text: string;
+    question: string;
+    answer: string;
     timestamp: string;
     isError?: boolean;
 };
@@ -14,10 +15,11 @@ type ChatTurn = {
 const MATCH_ID = "demo";
 const STORAGE_KEY = `krikbuzz_ask_history_${MATCH_ID}`;
 
-const SUGGESTIONS = [
+const QUICK_QUERIES = [
     "What happened in the last over?",
     "Who hit the most recent boundary?",
     "Any wickets in the last 25 balls?",
+    "How is the scoring momentum?",
 ];
 
 function formatTime(iso: string) {
@@ -33,44 +35,35 @@ function formatTime(iso: string) {
 
 export default function AskPage() {
     const [question, setQuestion] = useState("");
-    const [messages, setMessages] = useState<ChatTurn[]>([]);
+    const [entries, setEntries] = useState<QaEntry[]>([]);
     const [loading, setLoading] = useState(false);
     const bottomRef = useRef<HTMLDivElement | null>(null);
 
-    // Restore previous Q&A turns from sessionStorage so refresh keeps history
     useEffect(() => {
         try {
             const saved = sessionStorage.getItem(STORAGE_KEY);
             if (saved) {
                 const parsed = JSON.parse(saved);
-                if (Array.isArray(parsed)) setMessages(parsed);
+                if (Array.isArray(parsed)) setEntries(parsed);
             }
         } catch {
-            // Ignore storage errors
+            // ignore storage errors
         }
     }, []);
 
     useEffect(() => {
         try {
-            sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-40)));
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(-30)));
         } catch {
-            // Ignore storage errors
+            // ignore storage errors
         }
         bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, [messages, loading]);
+    }, [entries, loading]);
 
     async function askQuestion(q: string) {
         const trimmed = q.trim();
         if (!trimmed || loading) return;
 
-        const userTurn: ChatTurn = {
-            id: `${Date.now()}-u`,
-            role: "user",
-            text: trimmed,
-            timestamp: new Date().toISOString(),
-        };
-
-        setMessages((prev) => [...prev, userTurn]);
         setQuestion("");
         setLoading(true);
 
@@ -79,22 +72,22 @@ export default function AskPage() {
                 question: trimmed,
             });
 
-            const botTurn: ChatTurn = {
-                id: `${Date.now()}-a`,
-                role: "assistant",
-                text: data?.answer || "No answer returned.",
+            const next: QaEntry = {
+                id: `${Date.now()}`,
+                question: trimmed,
+                answer: data?.answer || "No answer returned.",
                 timestamp: new Date().toISOString(),
             };
-            setMessages((prev) => [...prev, botTurn]);
+            setEntries((prev) => [...prev, next]);
         } catch (err: any) {
-            const errTurn: ChatTurn = {
-                id: `${Date.now()}-e`,
-                role: "assistant",
-                text: err?.response?.data?.error || "Could not reach AI service.",
+            const next: QaEntry = {
+                id: `${Date.now()}-err`,
+                question: trimmed,
+                answer: err?.response?.data?.error || "Could not reach AI service.",
                 timestamp: new Date().toISOString(),
                 isError: true,
             };
-            setMessages((prev) => [...prev, errTurn]);
+            setEntries((prev) => [...prev, next]);
         } finally {
             setLoading(false);
         }
@@ -106,221 +99,138 @@ export default function AskPage() {
     }
 
     function clearHistory() {
-        setMessages([]);
+        setEntries([]);
         try {
             sessionStorage.removeItem(STORAGE_KEY);
         } catch {
-            // Ignore storage errors
+            // ignore storage errors
         }
     }
 
     return (
-        <section className="mx-auto flex h-[calc(100dvh-7rem)] max-w-2xl flex-col rounded-3xl border border-slate-200/90 bg-white shadow-sm">
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-                <div>
-                    <h1 className="text-xl font-bold text-slate-900">Ask the Match</h1>
-                    <p className="text-xs text-slate-500">
-                        Powered by Gemini · Answers strictly from live match data
-                    </p>
+        <div className="mx-auto flex h-[calc(100dvh-5.5rem)] max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm">
+            {/* Green & Black Analyst Header */}
+            <header className="border-b border-emerald-900/70 bg-gradient-to-r from-black via-emerald-950 to-emerald-900 px-4 py-3.5 text-white sm:px-5">
+                <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/40">
+                            AI
+                        </span>
+                        <div className="min-w-0">
+                            <h1 className="truncate text-sm font-bold sm:text-base">
+                                Match Analyst Desk
+                            </h1>
+                            <p className="truncate text-[11px] text-emerald-200/75">
+                                Grounded in last 25 balls · Gemini via LangChain
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        {entries.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={clearHistory}
+                                className="rounded-xl border border-emerald-400/25 bg-black/30 px-2.5 py-1.5 text-xs font-medium text-emerald-100 hover:bg-black/50"
+                            >
+                                Clear
+                            </button>
+                        )}
+                        <Link
+                            href="/chat"
+                            className="rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-emerald-400"
+                        >
+                            Fan Chat
+                        </Link>
+                    </div>
                 </div>
-                {messages.length > 0 && (
-                    <button
-                        type="button"
-                        onClick={clearHistory}
-                        className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-slate-300 hover:bg-slate-50"
-                    >
-                        Clear chat
-                    </button>
-                )}
-            </div>
 
-            {/* Suggestions */}
-            <div className="flex flex-wrap gap-2 border-b border-slate-100 bg-slate-50/60 px-5 py-3">
-                {SUGGESTIONS.map((s) => (
-                    <button
-                        key={s}
-                        type="button"
-                        disabled={loading}
-                        onClick={() => askQuestion(s)}
-                        className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-emerald-500 hover:text-emerald-700 disabled:opacity-60"
-                    >
-                        {s}
-                    </button>
-                ))}
-            </div>
+                {/* Single-row Quick Query Strip */}
+                <div className="mt-3 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:thin] [scrollbar-color:rgba(52,211,153,0.45)_transparent] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-emerald-400/45 [&::-webkit-scrollbar-track]:bg-transparent">
+                    {QUICK_QUERIES.map((q) => (
+                        <button
+                            key={q}
+                            type="button"
+                            disabled={loading}
+                            onClick={() => askQuestion(q)}
+                            className="shrink-0 rounded-full border border-emerald-400/25 bg-black/35 px-3 py-1 text-[11px] font-medium text-emerald-100 transition hover:border-emerald-400/60 hover:bg-emerald-500/20 disabled:opacity-50"
+                        >
+                            {q}
+                        </button>
+                    ))}
+                </div>
+            </header>
 
-            {/* Thread */}
-            <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
-                {messages.length === 0 ? (
-                    <div className="flex h-full items-center justify-center text-center">
-                        <p className="max-w-sm text-sm text-slate-400">
-                            Start a conversation or tap a prompt above to check recent overs,
-                            boundaries, or wickets.
-                        </p>
+            {/* Q&A Log Cards */}
+            <div className="flex-1 space-y-3 overflow-y-auto bg-[#f6f8f7] px-4 py-4 sm:px-5 [scrollbar-width:thin] [scrollbar-color:rgba(15,23,42,0.2)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400/40 [&::-webkit-scrollbar-track]:bg-transparent">
+                {entries.length === 0 && !loading ? (
+                    <div className="flex h-full items-center justify-center">
+                        <div className="max-w-sm rounded-2xl border border-slate-200/80 bg-white px-5 py-4 text-center">
+                            <p className="text-sm font-semibold text-slate-800">
+                                Ask a match-specific question
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                                Tap a chip above or type below. Old Q&amp;A cards stay here for
+                                the session.
+                            </p>
+                        </div>
                     </div>
                 ) : (
-                    messages.map((msg) => {
-                        const isUser = msg.role === "user";
-                        return (
-                            <div
-                                key={msg.id}
-                                className={`flex flex-col ${isUser ? "items-end" : "items-start"
-                                    }`}
-                            >
-                                <div
-                                    className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${isUser
-                                            ? "bg-emerald-600 text-white"
-                                            : msg.isError
-                                                ? "border border-rose-200 bg-rose-50 text-rose-700"
-                                                : "border border-emerald-100 bg-emerald-50/70 text-slate-800"
-                                        }`}
-                                >
-                                    {!isUser && !msg.isError && (
-                                        <p className="mb-0.5 text-[11px] font-semibold text-emerald-700">
-                                            Match Analyst
-                                        </p>
-                                    )}
-                                    <p className="tabular-nums">{msg.text}</p>
-                                </div>
-                                <span className="mt-1 px-1 text-[10px] text-slate-400 tabular-nums">
-                                    {formatTime(msg.timestamp)}
+                    entries.map((entry) => (
+                        <article
+                            key={entry.id}
+                            className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                        >
+                            <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-4 py-2">
+                                <p className="text-xs font-semibold text-slate-900">
+                                    Q: {entry.question}
+                                </p>
+                                <span className="shrink-0 text-[10px] text-slate-400 tabular-nums">
+                                    {formatTime(entry.timestamp)}
                                 </span>
                             </div>
-                        );
-                    })
+                            <div
+                                className={`px-4 py-3 text-sm leading-relaxed ${entry.isError
+                                        ? "bg-rose-50/60 text-rose-700"
+                                        : "text-slate-800"
+                                    }`}
+                            >
+                                <p className="tabular-nums">{entry.answer}</p>
+                            </div>
+                        </article>
+                    ))
                 )}
 
                 {loading && (
-                    <div className="flex items-start">
-                        <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-500">
-                            Analyzing match data...
+                    <div className="rounded-2xl border border-emerald-200/70 bg-white px-4 py-3">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
+                            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                            Reading latest deliveries...
                         </div>
                     </div>
                 )}
                 <div ref={bottomRef} />
             </div>
 
-            {/* Composer */}
+            {/* Command Input */}
             <form
                 onSubmit={handleSubmit}
-                className="flex gap-2.5 border-t border-slate-100 p-4"
+                className="flex items-center gap-2 border-t border-slate-200/80 bg-white p-3 sm:px-4"
             >
                 <input
                     value={question}
                     onChange={(e) => setQuestion(e.target.value)}
-                    placeholder="Ask about recent overs, wickets, or players..."
-                    className="flex-1 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                    placeholder="Ask about recent overs, boundaries, or wickets..."
+                    className="flex-1 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none"
                 />
                 <button
                     type="submit"
                     disabled={loading || !question.trim()}
-                    className="rounded-2xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                    className="rounded-2xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
                 >
-                    {loading ? "..." : "Ask"}
+                    {loading ? "..." : "Run"}
                 </button>
             </form>
-        </section>
+        </div>
     );
 }
-
-
-
-// "use client";
-
-// import { FormEvent, useState } from "react";
-// import { api } from "@/lib/api";
-
-// const SUGGESTIONS = [
-//     "What happened in the last over?",
-//     "Who hit the most recent boundary?",
-//     "Any wickets in the last 25 balls?",
-// ];
-
-// export default function AskPage() {
-//     const [question, setQuestion] = useState("");
-//     const [answer, setAnswer] = useState<string | null>(null);
-//     const [loading, setLoading] = useState(false);
-//     const [error, setError] = useState<string | null>(null);
-
-//     async function askQuestion(q: string) {
-//         const trimmed = q.trim();
-//         if (!trimmed || loading) return;
-
-//         setLoading(true);
-//         setError(null);
-//         setAnswer(null);
-
-//         try {
-//             const { data } = await api.post("/api/matches/demo/ask", {
-//                 question: trimmed,
-//             });
-//             setAnswer(data?.answer || "No answer returned.");
-//         } catch (err: any) {
-//             setError(err?.response?.data?.error || "Could not reach AI service.");
-//         } finally {
-//             setLoading(false);
-//         }
-//     }
-
-//     function handleSubmit(e: FormEvent) {
-//         e.preventDefault();
-//         askQuestion(question);
-//     }
-
-//     return (
-//         <section className="mx-auto max-w-xl rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
-//             <div className="border-b border-slate-100 pb-3">
-//                 <h1 className="text-xl font-bold text-slate-900">Ask the Match</h1>
-//                 <p className="text-xs text-slate-500">
-//                     Powered by Gemini · Answers strictly from live match data
-//                 </p>
-//             </div>
-
-//             <div className="mt-4 flex flex-wrap gap-2">
-//                 {SUGGESTIONS.map((s) => (
-//                     <button
-//                         key={s}
-//                         type="button"
-//                         onClick={() => {
-//                             setQuestion(s);
-//                             askQuestion(s);
-//                         }}
-//                         className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-emerald-500 hover:text-emerald-700"
-//                     >
-//                         {s}
-//                     </button>
-//                 ))}
-//             </div>
-
-//             <form onSubmit={handleSubmit} className="mt-4 flex gap-2.5">
-//                 <input
-//                     value={question}
-//                     onChange={(e) => setQuestion(e.target.value)}
-//                     placeholder="Ask about recent overs, wickets, or players..."
-//                     className="flex-1 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
-//                 />
-//                 <button
-//                     type="submit"
-//                     disabled={loading}
-//                     className="rounded-2xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-//                 >
-//                     {loading ? "..." : "Ask"}
-//                 </button>
-//             </form>
-
-//             {error && (
-//                 <p className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">
-//                     {error}
-//                 </p>
-//             )}
-
-//             {answer && (
-//                 <div className="mt-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-4 py-3">
-//                     <p className="text-xs font-semibold text-emerald-700">Match Analyst</p>
-//                     <p className="mt-1 text-sm leading-relaxed text-slate-800">{answer}</p>
-//                 </div>
-//             )}
-//         </section>
-//     );
-// }

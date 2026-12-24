@@ -6,13 +6,13 @@ const apiKey = process.env.GEMINI_API_KEY;
 function getModel() {
   if (!apiKey) return null;
   return new ChatGoogleGenerativeAI({
-    model: "gemini-2.5-flash",
+    model: "gemini-3.5-flash-lite",
     apiKey,
     temperature: 0.2,
     maxRetries: 1,
   });
 }
-
+// console.log(getModel())
 // Fast local blocklist backup in case LLM is slow or missing
 const BAD_WORDS = ["idiot", "stupid", "abuse", "hate", "trash", "loser", "kill", "die"];
 
@@ -42,8 +42,10 @@ export async function moderateChatMessage(text: string): Promise<{ allowed: bool
         reason: parsed.reason ? String(parsed.reason) : undefined,
       };
     }
+    // console.log(content)
     return { allowed: true };
-  } catch {
+  } catch (e:any){
+    // console.log(e)
     return { allowed: true };
   }
 }
@@ -74,10 +76,12 @@ export async function askTheMatchLLM(
       ),
       new HumanMessage(question),
     ]);
-
+    
     const answer = String(res.content || "").trim();
+    // console.log("answer: ", answer)
     return answer || "I cannot answer that from the available match data.";
-  } catch {
+  } catch (e: any){
+    console.log(e)
     return "I cannot answer that from the available match data right now.";
   }
 }

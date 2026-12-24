@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { moderateChatMessage } from "@/lib/ai";
 
 export async function GET(
   req: NextRequest,
@@ -64,6 +65,13 @@ export async function POST(
       return NextResponse.json({ error: "Message cannot be empty" }, { status: 400 });
     }
 
+    const mod = await moderateChatMessage(text);
+    if (!mod.allowed) {
+      return NextResponse.json(
+        { error: mod.reason || "Message blocked by AI moderation" },
+        { status: 400 }
+      );
+    }
     const match = await prisma.match.findUnique({
       where: { id: matchId },
       select: { currentCycle: true },

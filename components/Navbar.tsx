@@ -50,6 +50,9 @@ export default function Navbar() {
                     <Link href="/chat" className={navClass("/chat")}>
                         Fan Chat
                     </Link>
+                    <Link href="/ask" className={navClass("/ask")}>
+                        Ask to AI
+                    </Link>
                     {isAdmin && (
                         <Link href="/admin" className={navClass("/admin")}>
                             Admin
@@ -111,6 +114,9 @@ export default function Navbar() {
                         </Link>
                         <Link href="/chat" onClick={() => setMenuOpen(false)} className={navClass("/chat")}>
                             Fan Chat
+                        </Link>
+                        <Link href="/ask" onClick={() => setMenuOpen(false)} className={navClass("/ask")}>
+                            Ask to AI
                         </Link>
                         {isAdmin && (
                             <Link href="/admin" onClick={() => setMenuOpen(false)} className={navClass("/admin")}>

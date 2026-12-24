@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
 
-const PROTECTED_PREFIXES = ["/predict", "/chat", "/admin"];
+const PROTECTED_PREFIXES = ["/predict", "/chat", "/admin", "ask"];
 const ADMIN_PREFIXES = ["/admin"];
 
 const secret = new TextEncoder().encode(
@@ -42,5 +42,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-    matcher: ["/predict/:path*", "/chat/:path*", "/admin/:path*"],
+    matcher: ["/predict/:path*", "/chat/:path*", "/admin/:path*", "/ask"],
 };

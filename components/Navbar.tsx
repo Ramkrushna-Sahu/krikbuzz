@@ -71,13 +71,13 @@ export default function Navbar() {
                     <div className="hidden items-center gap-2.5 md:flex">
                         {user ? (
                             <>
-                                <span className="rounded-xl border border-emerald-400/25 bg-black/30 px-3 py-2 text-sm font-medium text-emerald-200">
-                                    {user.name}
+                                <span className="rounded-2xl border border-emerald-400/25 bg-black/30 px-3 py-2 text-sm font-medium text-emerald-200">
+                                    {user.name.charAt(0)}
                                 </span>
                                 <button
                                     type="button"
                                     onClick={logout}
-                                    className="rounded-xl border border-emerald-400/25 bg-black/35 px-3.5 py-2 text-sm font-semibold text-emerald-100 transition hover:bg-black/60"
+                                    className="rounded-xl border border-emerald-400/25 bg-red-700 px-3.5 py-2 text-sm font-semibold text-emerald-100 transition hover:bg-black/60 cursor-pointer"
                                 >
                                     Logout
                                 </button>
@@ -86,13 +86,13 @@ export default function Navbar() {
                             <>
                                 <Link
                                     href="/login"
-                                    className="rounded-xl border border-emerald-400/35 bg-black/35 px-4 py-2 text-sm font-semibold text-emerald-100 transition hover:bg-black/60"
+                                    className="rounded-xl border border-emerald-400/35 bg-black/35 px-4 py-2 text-sm font-semibold text-emerald-100 transition hover:bg-black/60 cursor-pointer"
                                 >
                                     Sign in
                                 </Link>
                                 <Link
                                     href="/signup"
-                                    className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-bold text-black transition hover:bg-emerald-400"
+                                    className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-bold text-black transition hover:bg-emerald-400 cursor-pointer"
                                 >
                                     Sign up
                                 </Link>
@@ -145,33 +145,33 @@ export default function Navbar() {
                     <div className="mt-4 flex items-center justify-between gap-3 border-t border-emerald-900/70 pt-4">
                         {user ? (
                             <>
-                                <span className="truncate text-sm font-medium text-emerald-200">
-                                    {user.name}
-                                </span>
                                 <button
                                     type="button"
                                     onClick={() => {
                                         setMenuOpen(false);
                                         logout();
                                     }}
-                                    className="rounded-xl border border-emerald-400/30 bg-emerald-950 px-4 py-2 text-sm font-semibold text-emerald-100"
+                                    className="rounded-xl border border-emerald-400/30 bg-red-700 px-4 py-2 text-sm font-semibold text-emerald-100 cursor-pointer"
                                 >
                                     Logout
                                 </button>
+                                {/* <span className="truncate text-sm font-medium text-emerald-200">
+                                    {user.name}
+                                </span> */}
                             </>
                         ) : (
                             <div className="grid w-full grid-cols-2 gap-2.5">
                                 <Link
                                     href="/login"
                                     onClick={() => setMenuOpen(false)}
-                                    className="rounded-xl border border-emerald-400/35 bg-emerald-950 px-4 py-2.5 text-center text-sm font-semibold text-emerald-100"
+                                    className="rounded-xl border border-emerald-400/35 bg-emerald-950 px-4 py-2.5 text-center text-sm font-semibold text-emerald-100 cursor-pointer"
                                 >
                                     Sign in
                                 </Link>
                                 <Link
                                     href="/signup"
                                     onClick={() => setMenuOpen(false)}
-                                    className="rounded-xl bg-emerald-500 px-4 py-2.5 text-center text-sm font-bold text-black"
+                                    className="rounded-xl bg-emerald-500 px-4 py-2.5 text-center text-sm font-bold text-black cursor-pointer"
                                 >
                                     Sign up
                                 </Link>

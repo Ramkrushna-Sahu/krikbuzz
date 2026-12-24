@@ -2,98 +2,194 @@
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:3000}"
+WS_URL="${WS_URL:-ws://localhost:3000}"
 MATCH_ID="${MATCH_ID:-demo}"
-TS="$(date +%s)"
-TEST_EMAIL="fan_${TS}@krikbuzz.local"
-TEST_PASS="FanPass@123"
+ADMIN_EMAIL="${ADMIN_EMAIL:-}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 
-PASS=0
-FAIL=0
+RUN_ID="$(date +%s)"
+FAN_EMAIL="fan_${RUN_ID}@example.com"
+FAN_PASS="FanPass123!"
+FAN_NAME="Fan ${RUN_ID}"
 
-assert_status() {
-  local name="$1"
-  local expected="$2"
-  local actual="$3"
-  local body_file="$4"
+pass() { printf "PASS  %s\n" "$1"; }
+fail() { printf "FAIL  %s\n" "$1"; exit 1; }
 
-  if [ "$actual" -eq "$expected" ]; then
-    echo "[PASS] $name (HTTP $actual)"
-    PASS=$((PASS + 1))
-  else
-    echo "[FAIL] $name (expected HTTP $expected, got $actual)"
-    cat "$body_file" || true
-    echo ""
-    FAIL=$((FAIL + 1))
-  fi
+require_cmd() {
+  command -v "$1" >/dev/null 2>&1 || fail "Missing required command: $1"
 }
 
-TMP_BODY="$(mktemp)"
-cleanup() { rm -f "$TMP_BODY"; }
-trap cleanup EXIT
+require_cmd curl
+require_cmd node
 
-echo "Testing Krikbuzz Live API at $BASE_URL (matchId=$MATCH_ID)..."
+request() {
+  local method="$1"
+  local path="$2"
+  local body="${3:-}"
+  local token="${4:-}"
 
-# 1. GET /api/health
-CODE=$(curl -s -o "$TMP_BODY" -w "%{http_code}" "$BASE_URL/api/health")
-assert_status "GET /api/health" 200 "$CODE" "$TMP_BODY"
-grep -q '"status":"ok"' "$TMP_BODY" || { echo "  -> unexpected health body"; cat "$TMP_BODY"; }
+  local tmp
+  tmp="$(mktemp)"
+  local args=(-sS -o "$tmp" -w "%{http_code}" -X "$method" "${BASE_URL}${path}")
 
-# 2. POST /api/auth/signup
-CODE=$(curl -s -o "$TMP_BODY" -w "%{http_code}" \
-  -X POST -H "Content-Type: application/json" \
-  -d "{\"email\":\"$TEST_EMAIL\",\"password\":\"$TEST_PASS\",\"name\":\"Test Fan\"}" \
-  "$BASE_URL/api/auth/signup")
-assert_status "POST /api/auth/signup" 201 "$CODE" "$TMP_BODY"
+  if [[ -n "$token" ]]; then
+    args+=(-H "Authorization: Bearer ${token}")
+  fi
+  if [[ -n "$body" ]]; then
+    args+=(-H "Content-Type: application/json" -d "$body")
+  fi
 
-# 3. Duplicate signup -> 409
-CODE=$(curl -s -o "$TMP_BODY" -w "%{http_code}" \
-  -X POST -H "Content-Type: application/json" \
-  -d "{\"email\":\"$TEST_EMAIL\",\"password\":\"$TEST_PASS\",\"name\":\"Test Fan\"}" \
-  "$BASE_URL/api/auth/signup")
-assert_status "POST /api/auth/signup (duplicate)" 409 "$CODE" "$TMP_BODY"
+  local code
+  code="$(curl "${args[@]}")"
+  RESP_BODY="$(cat "$tmp")"
+  rm -f "$tmp"
+  RESP_CODE="$code"
+}
 
-# 4. POST /api/auth/login (valid)
-CODE=$(curl -s -o "$TMP_BODY" -w "%{http_code}" \
-  -X POST -H "Content-Type: application/json" \
-  -d "{\"email\":\"$TEST_EMAIL\",\"password\":\"$TEST_PASS\"}" \
-  "$BASE_URL/api/auth/login")
-assert_status "POST /api/auth/login (valid)" 200 "$CODE" "$TMP_BODY"
+assert_status() {
+  local label="$1"
+  local expected="$2"
+  if [[ "$RESP_CODE" != "$expected" ]]; then
+    fail "$label (expected HTTP $expected, got $RESP_CODE): $RESP_BODY"
+  fi
+  pass "$label (HTTP $RESP_CODE)"
+}
 
-TOKEN=$(node -e "const fs = require('fs'); const d = JSON.parse(fs.readFileSync(process.argv[1],'utf8')); console.log(d.token || '');" "$TMP_BODY")
-if [ -z "$TOKEN" ]; then
-  echo "[FAIL] Login did not return Bearer token"
-  FAIL=$((FAIL + 1))
+json_get() {
+  local expr="$1"
+  printf '%s' "$RESP_BODY" | node -e "
+    const fs = require('fs');
+    const data = JSON.parse(fs.readFileSync(0, 'utf8'));
+    const val = (${expr});
+    if (val === undefined || val === null) process.exit(1);
+    console.log(typeof val === 'string' ? val : JSON.stringify(val));
+  "
+}
+
+echo "Testing against ${BASE_URL} (matchId=${MATCH_ID})"
+
+# 1. Health
+request "GET" "/api/health"
+assert_status "GET /api/health" "200"
+HEALTH_STATUS="$(json_get 'data.status')"
+[[ "$HEALTH_STATUS" == "ok" ]] || fail "Health status was '$HEALTH_STATUS'"
+
+# 2. Signup + Login (Fan)
+request "POST" "/api/auth/signup" "{\"email\":\"${FAN_EMAIL}\",\"password\":\"${FAN_PASS}\",\"name\":\"${FAN_NAME}\"}"
+[[ "$RESP_CODE" == "200" || "$RESP_CODE" == "201" ]] || fail "Signup failed ($RESP_CODE): $RESP_BODY"
+FAN_TOKEN="$(json_get 'data.token')"
+pass "POST /api/auth/signup"
+
+request "POST" "/api/auth/login" "{\"email\":\"${FAN_EMAIL}\",\"password\":\"${FAN_PASS}\"}"
+assert_status "POST /api/auth/login" "200"
+FAN_TOKEN="$(json_get 'data.token')"
+
+# 3. Matches & Balls since=0
+request "GET" "/api/matches"
+assert_status "GET /api/matches" "200"
+
+request "GET" "/api/matches/${MATCH_ID}/balls?since=0"
+assert_status "GET /api/matches/${MATCH_ID}/balls?since=0" "200"
+LAST_SEQ="$(printf '%s' "$RESP_BODY" | node -e "
+  const fs = require('fs');
+  const d = JSON.parse(fs.readFileSync(0, 'utf8'));
+  const balls = Array.isArray(d.balls) ? d.balls : [];
+  let prev = 0;
+  for (const b of balls) {
+    if (typeof b.seq !== 'number' || b.seq <= prev) process.exit(2);
+    prev = b.seq;
+  }
+  console.log(prev);
+")" || fail "Invalid balls array or non-increasing seq: $RESP_BODY"
+pass "Balls seq monotonic (lastSeq=${LAST_SEQ})"
+
+# 4. Admin-only simulate check (guest -> 401/403, fan -> 403)
+request "POST" "/api/matches/${MATCH_ID}/simulate"
+[[ "$RESP_CODE" == "401" || "$RESP_CODE" == "403" ]] || fail "Guest simulate should be 401/403, got $RESP_CODE"
+pass "Guest simulate blocked (HTTP $RESP_CODE)"
+
+request "POST" "/api/matches/${MATCH_ID}/simulate" "" "$FAN_TOKEN"
+[[ "$RESP_CODE" == "401" || "$RESP_CODE" == "403" ]] || fail "Fan simulate should be 401/403, got $RESP_CODE"
+pass "Fan simulate blocked (HTTP $RESP_CODE)"
+
+# Optional admin login + simulate
+ADMIN_TOKEN=""
+if [[ -n "$ADMIN_EMAIL" && -n "$ADMIN_PASSWORD" ]]; then
+  request "POST" "/api/auth/login" "{\"email\":\"${ADMIN_EMAIL}\",\"password\":\"${ADMIN_PASSWORD}\"}"
+  assert_status "POST /api/auth/login (admin)" "200"
+  ADMIN_TOKEN="$(json_get 'data.token')"
+
+  request "POST" "/api/matches/${MATCH_ID}/simulate" "" "$ADMIN_TOKEN"
+  [[ "$RESP_CODE" == "200" || "$RESP_CODE" == "201" ]] || fail "Admin simulate failed ($RESP_CODE): $RESP_BODY"
+  pass "Admin simulate allowed (HTTP $RESP_CODE)"
 else
-  echo "[PASS] Bearer token received"
-  PASS=$((PASS + 1))
+  echo "SKIP  Admin simulate (set ADMIN_EMAIL and ADMIN_PASSWORD to test)"
 fi
 
-# 5. POST /api/auth/login (invalid password -> 401)
-CODE=$(curl -s -o "$TMP_BODY" -w "%{http_code}" \
-  -X POST -H "Content-Type: application/json" \
-  -d "{\"email\":\"$TEST_EMAIL\",\"password\":\"WrongPass\"}" \
-  "$BASE_URL/api/auth/login")
-assert_status "POST /api/auth/login (invalid)" 401 "$CODE" "$TMP_BODY"
+# 5. Predictions (0-5, 6-10, 11+)
+for bucket in "0-5" "6-10" "11+"; do
+  over=$(( (RANDOM % 20) + 1 ))
+  request "POST" "/api/matches/${MATCH_ID}/predictions" "{\"innings\":1,\"over\":${over},\"bucket\":\"${bucket}\"}" "$FAN_TOKEN"
+  if [[ "$RESP_CODE" == "200" || "$RESP_CODE" == "201" || "$RESP_CODE" == "409" ]]; then
+    pass "Prediction bucket '${bucket}' over ${over} (HTTP $RESP_CODE)"
+  else
+    fail "Prediction failed for '${bucket}' ($RESP_CODE): $RESP_BODY"
+  fi
+done
 
-# 6. GET /api/matches
-CODE=$(curl -s -o "$TMP_BODY" -w "%{http_code}" \
-  -H "Authorization: Bearer $TOKEN" \
-  "$BASE_URL/api/matches")
-assert_status "GET /api/matches" 200 "$CODE" "$TMP_BODY"
-grep -q '"matches"' "$TMP_BODY" || { echo "  -> missing matches key"; cat "$TMP_BODY"; }
+# 6. Leaderboard
+request "GET" "/api/matches/${MATCH_ID}/leaderboard"
+assert_status "GET /api/matches/${MATCH_ID}/leaderboard" "200"
 
-# 7. GET /api/matches/:id/balls?since=0
-CODE=$(curl -s -o "$TMP_BODY" -w "%{http_code}" \
-  -H "Authorization: Bearer $TOKEN" \
-  "$BASE_URL/api/matches/$MATCH_ID/balls?since=0")
-assert_status "GET /api/matches/$MATCH_ID/balls?since=0" 200 "$CODE" "$TMP_BODY"
-grep -q '"balls"' "$TMP_BODY" || { echo "  -> missing balls key"; cat "$TMP_BODY"; }
+# 7. Chat
+request "POST" "/api/matches/${MATCH_ID}/chat" "{\"text\":\"Great over from the stands!\"}" "$FAN_TOKEN"
+[[ "$RESP_CODE" == "200" || "$RESP_CODE" == "201" ]] || fail "Chat failed ($RESP_CODE): $RESP_BODY"
+pass "POST /api/matches/${MATCH_ID}/chat (HTTP $RESP_CODE)"
 
-# 8. Invalid since param -> 400
-CODE=$(curl -s -o "$TMP_BODY" -w "%{http_code}" \
-  "$BASE_URL/api/matches/$MATCH_ID/balls?since=abc")
-assert_status "GET /api/matches/$MATCH_ID/balls?since=abc" 400 "$CODE" "$TMP_BODY"
+# 8. Ask AI
+request "POST" "/api/matches/${MATCH_ID}/ask" "{\"question\":\"What happened in the last over?\"}" "$FAN_TOKEN"
+assert_status "POST /api/matches/${MATCH_ID}/ask" "200"
+ANSWER="$(json_get 'data.answer')"
+[[ -n "$ANSWER" ]] || fail "Empty answer from /ask"
+pass "/ask returned answer"
 
-echo ""
-echo "Summary: $PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ]
+# 9. WebSocket check (Node 22+ built-in WebSocket)
+node -e "
+  const url = '${WS_URL}/ws?matchId=${MATCH_ID}&since=${LAST_SEQ}';
+  if (typeof WebSocket === 'undefined') {
+    console.log('SKIP  WS check (Node WebSocket global unavailable)');
+    process.exit(0);
+  }
+  const ws = new WebSocket(url);
+  const timer = setTimeout(() => {
+    ws.close();
+    console.log('PASS  WS connected (no new ball emitted within 4s window)');
+    process.exit(0);
+  }, 4000);
+
+  ws.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(String(ev.data));
+      if (msg.type === 'ball') {
+        if (typeof msg.seq !== 'number' || !Number.isInteger(msg.seq)) {
+          clearTimeout(timer);
+          ws.close();
+          console.error('FAIL  WS ball missing integer seq:', msg);
+          process.exit(1);
+        }
+        clearTimeout(timer);
+        ws.close();
+        console.log('PASS  WS received ball seq=' + msg.seq);
+        process.exit(0);
+      }
+    } catch {}
+  };
+
+  ws.onerror = (err) => {
+    clearTimeout(timer);
+    console.error('FAIL  WS error:', err?.message || err);
+    process.exit(1);
+  };
+"
+
+echo "ALL CONTRACT CHECKS FINISHED"

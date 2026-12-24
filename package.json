@@ -4,8 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "node server.mjs",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "NODE_ENV=production node server.mjs",
+    "start:ws": "NODE_ENV=production node server.mjs",
     "lint": "next lint",
     "postinstall": "prisma skills sync || exit 0"
   },

@@ -1,36 +1,76 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Krikbuzz Live
 
-## Getting Started
+Real-time cricket match companion built with Next.js (App Router), Tailwind CSS, PWA support, a WebSocket/API backend, and Gemini-powered match Q&A.
 
-First, run the development server:
+- **Live App:** `https://krikbuzz-gamma-virid.vercel.app`
+- **Backend / WS:** `https://krikbuzz-ws.onrender.com`
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Local Setup
+
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Add environment vriables in .env
+
+3. Run the development server:
+   ```bash
+   npm run dev
+   ```
+4. Build and verify production output:
+   ```bash
+   npm run build
+   npm run start
+   ```
+
+## `.env.example`
+
+```env
+# Database
+DATABASE_URL=replace-with-supabase-direct-url
+DIRECT_URL=replace-with-supabase-direct-url
+
+# Auth & Admin
+JWT_SECRET=replace-with-a-strong-random-secret
+ADMIN_GMAIL=replace-with-admin-email
+
+# AI
+GEMINI_API_KEY=replace-with-your-gemini-api-key
+
+# Runtime & Realtime
+NODE_ENV=development
+NEXT_PUBLIC_WS_URL=wss://krikbuzz-ws.onrender.com
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Test Logins & Credential Handoff
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Demo / Fan access:** Sign up or log in via the app's auth flow for standard fan access to `/chat` and `/predictions`.
+- **Admin access:** Do not commit admin credentials to the repository or history. Share the admin email/username and a one-time password (or invite/reset link) out-of-band, and rotate it after first verification.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Feature Status
 
-## Learn More
+| Area | Status | Notes |
+| :--- | :--- | :--- |
+| Live Scorecard & WS Feed | Working | Streams ball/match updates with `localStorage` offline snapshot fallback |
+| PWA Manifest & Service Worker | Working | `/icons/icon.svg`, `<PwaRegistrar />`, standalone installability |
+| Ask AI (`/ask`) | Working | Grounded in recent deliveries; session history stored in `sessionStorage` |
+| Stadium Fan Chat (`/chat`) | Working (with caveats) | Mobile overflow fixed; optimistic/WS reconciliation in place; persistence depends on backend cycle/storage |
+| Route Guards (`RequireAuth`) | Working | Uses `hydrated` and `isAuthenticated` from `AuthContext` to redirect on logout |
+| Predictions (`/predictions`) | Working | Protected by client auth guard |
 
-To learn more about Next.js, take a look at the following resources:
+## Required Endpoints & Tools
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Keep these names and routes intact for compatibility:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `GET /api/matches/demo/chat?limit=50`
+- `POST /api/matches/demo/chat`
+- `POST /api/matches/demo/ask`
+- `GET /ws?matchId=demo`
+- `RequireAuth` (client route guard)
+- `PwaRegistrar` (client service worker registrar)
 
-## Deploy on Vercel
+## AI Usage Log
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **UI & Layout Polish:** Audited mobile overflow (`min-w-0`, `shrink-0`, `overflow-x-hidden`, `100dvh`) on `/chat`, `/ask`, and `app/layout.tsx`.
+- **Realtime & Auth Wiring:** Drafted optimistic chat reconciliation, `RequireAuth` checks against `hydrated` and `isAuthenticated`, and PWA verification steps.
+- **Verification:** Manually verified incognito loading, mobile screenshots, and build/lint checks before submission; no API keys or secrets were pasted into prompts or committed to git history.

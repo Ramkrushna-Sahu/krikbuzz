@@ -3,6 +3,7 @@ import { jwtVerify } from "jose";
 
 const PROTECTED_PREFIXES = ["/predict", "/chat", "/admin", "/ask"];
 const ADMIN_PREFIXES = ["/admin"];
+const AUTH_PAGES = ["/login", "/signup"];
 
 const secret = new TextEncoder().encode(
     process.env.JWT_SECRET || "dev-only-secret-change-in-env"
@@ -10,6 +11,24 @@ const secret = new TextEncoder().encode(
 
 export async function proxy(req: NextRequest) {
     const { pathname } = req.nextUrl;
+    const token = req.cookies.get("krikbuzz_token")?.value;
+
+    const isAuthPage = AUTH_PAGES.some(
+        (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+    );
+
+    if (isAuthPage) {
+        if (token) {
+            try {
+                await jwtVerify(token, secret);
+                return NextResponse.redirect(new URL("/", req.url));
+            } catch {
+                // Invalid or expired token: let them view login/signup
+                return NextResponse.next();
+            }
+        }
+        return NextResponse.next();
+    }
 
     const isProtected = PROTECTED_PREFIXES.some(
         (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
@@ -18,7 +37,6 @@ export async function proxy(req: NextRequest) {
         return NextResponse.next();
     }
 
-    const token = req.cookies.get("krikbuzz_token")?.value;
     if (!token) {
         const loginUrl = new URL("/login", req.url);
         loginUrl.searchParams.set("next", pathname);
@@ -42,5 +60,12 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-    matcher: ["/predict/:path*", "/chat/:path*", "/admin/:path*", "/ask"],
+    matcher: [
+        "/predict/:path*",
+        "/chat/:path*",
+        "/admin/:path*",
+        "/ask",
+        "/login",
+        "/signup",
+    ],
 };

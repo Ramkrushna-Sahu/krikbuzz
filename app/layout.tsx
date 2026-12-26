@@ -6,6 +6,8 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { Toaster } from 'react-hot-toast';
+import type { Viewport } from "next";
+import { PwaRegistrar } from "@/components/PwaRegistrar";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -29,9 +31,26 @@ const mono = JetBrains_Mono({
   display: "swap",
 });
 
+// export const metadata: Metadata = {
+//   title: "Krikbuzz Live — Real-Time Cricket Match Centre",
+//   description: "Sub-second live cricket scoreboard, predictions, moderated chat, and AI Q&A.",
+// };
+
+
+
 export const metadata: Metadata = {
-  title: "Krikbuzz Live — Real-Time Cricket Match Centre",
-  description: "Sub-second live cricket scoreboard, predictions, moderated chat, and AI Q&A.",
+  title: "Krikbuzz Live",
+  description: "Real-time cricket match centre with live scorecard, predictions, and fan chat.",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Krikbuzz Live",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#059669",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -39,6 +58,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <body className="min-h-dvh bg-[#f6f8f7] font-sans text-slate-900 antialiased selection:bg-emerald-100 selection:text-emerald-900">
         <AuthProvider>
+          <PwaRegistrar/>
           <Toaster
             position="top-right"
             toastOptions={{

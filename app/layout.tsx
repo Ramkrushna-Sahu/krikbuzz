@@ -64,7 +64,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable}`}>
-      <body className="min-h-dvh bg-[#f6f8f7] font-sans text-slate-900 antialiased selection:bg-emerald-100 selection:text-emerald-900">
+      <body className="min-h-dvh bg-[#f6f8f7] font-sans text-slate-900 antialiased selection:bg-emerald-100 selection:text-emerald-900 overflow-x-hidden">
         <AuthProvider>
           <PwaRegistrar/>
           <Toaster
@@ -90,7 +90,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           />
           <div className="flex min-h-dvh flex-col">
             <Navbar />
-            <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-8 sm:px-6 sm:py-10">
+            <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-8 sm:px-6 sm:py-10 min-w-0">
               {children}
             </main>
             <Footer />

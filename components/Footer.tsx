@@ -23,7 +23,14 @@ export default function Footer() {
                     <div className="space-y-3">
                         <Link href="/" className="inline-flex items-center gap-2.5">
                             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/20 text-sm font-extrabold text-emerald-300 ring-1 ring-emerald-400/40">
-                                KB
+                                {/* KB */}
+                                <img
+                                    src="/icons/icon.svg"
+                                    alt="Krikbuzz Live"
+                                    width={32}
+                                    height={32}
+                                    className="h-8 w-8 rounded-lg shrink-0"
+                                />
                             </span>
                             <span className="text-xl font-extrabold tracking-tight text-white">
                                 Krikbuzz<span className="text-emerald-400">Live</span>

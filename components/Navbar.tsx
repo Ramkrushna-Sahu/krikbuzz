@@ -36,7 +36,14 @@ export default function Navbar() {
             <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
                 <Link href="/" className="flex shrink-0 items-center gap-2.5">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/20 text-sm font-extrabold text-emerald-300 ring-1 ring-emerald-400/40">
-                        KB
+                        {/* KB */}
+                        <img
+                            src="/icons/icon.svg"
+                            alt="Krikbuzz Live"
+                            width={32}
+                            height={32}
+                            className="h-8 w-8 rounded-lg shrink-0"
+                        />
                     </span>
                     <span className="text-lg font-extrabold tracking-tight text-white">
                         Krikbuzz<span className="text-emerald-400">Live</span>

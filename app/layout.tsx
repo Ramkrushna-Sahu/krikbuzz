@@ -42,6 +42,14 @@ export const metadata: Metadata = {
   title: "Krikbuzz Live",
   description: "Real-time cricket match centre with live scorecard, predictions, and fan chat.",
   manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/icons/icon.svg?v=2", type: "image/svg+xml" },
+    ],
+    apple: [
+      { url: "/icons/icon.svg?v=2", type: "image/svg+xml" },
+    ],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",

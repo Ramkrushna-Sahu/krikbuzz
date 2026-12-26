@@ -105,17 +105,26 @@ export default function ChatPage() {
                     }
                     if (msg.type === "chat" && msg.message) {
                         const incoming: ChatMsg = msg.message;
-                        if (incoming.cycle !== cycleRef.current) return;
+                        const incomingCycle = Number(incoming.cycle ?? cycleRef.current);
+                        if (incomingCycle !== cycleRef.current) return;
                         clearChatError();
-                        setMessages((prev) =>
-                            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
-                        );
+                        setMessages((prev) => {
+                            if (prev.some((m) => m.id === incoming.id)) return prev;
+                            const withoutOptimistic = prev.filter(
+                                (m) =>
+                                    !(
+                                        m.id.startsWith("temp-") &&
+                                        m.author === incoming.author &&
+                                        m.text === incoming.text
+                                    )
+                            );
+                            return [...withoutOptimistic, { ...incoming, cycle: incomingCycle }];
+                        });
                     }
                 } catch {
                     // ignore malformed frame
                 }
             };
-
             ws.onclose = () => {
                 if (!active) return;
                 reconnectTimer = setTimeout(connectWs, 2000);
@@ -147,20 +156,41 @@ export default function ChatPage() {
         const trimmed = text.trim();
         if (!trimmed || sending) return;
 
+        const author = user?.name || "Fan";
+        const tempId = `temp-${Date.now()}`;
+        const optimisticMsg: ChatMsg = {
+            id: tempId,
+            author,
+            text: trimmed,
+            cycle: cycleRef.current,
+            createdAt: new Date().toISOString(),
+        };
+
         setSending(true);
         clearChatError();
+        setText("");
+        setMessages((prev) => [...prev, optimisticMsg]);
+
         try {
             const { data } = await api.post("/api/matches/demo/chat", {
-                author: user?.name || "Fan",
+                author,
                 text: trimmed,
             });
-            setText("");
-            if (data?.message) {
-                setMessages((prev) =>
-                    prev.some((m) => m.id === data.message.id) ? prev : [...prev, data.message]
-                );
+
+            const saved: ChatMsg | undefined =
+                data?.message ?? data?.data?.message ?? (data?.id ? data : undefined);
+
+            if (saved) {
+                setMessages((prev) => {
+                    const withoutTemp = prev.filter((m) => m.id !== tempId);
+                    return withoutTemp.some((m) => m.id === saved.id)
+                        ? withoutTemp
+                        : [...withoutTemp, saved];
+                });
             }
         } catch (err: any) {
+            setMessages((prev) => prev.filter((m) => m.id !== tempId));
+            setText(trimmed);
             const status = err?.response?.status;
             const serverMsg = err?.response?.data?.error;
             const msg =
@@ -252,8 +282,8 @@ export default function ChatPage() {
                                 )}
                                 <div
                                     className={`min-w-0 max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-snug shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${isMine
-                                            ? "rounded-tr-md bg-slate-900 text-white"
-                                            : "rounded-tl-md border border-slate-200/80 bg-white text-slate-800"
+                                        ? "rounded-tr-md bg-slate-900 text-white"
+                                        : "rounded-tl-md border border-slate-200/80 bg-white text-slate-800"
                                         }`}
                                 >
                                     <p className="break-words [overflow-wrap:anywhere]">{m.text}</p>

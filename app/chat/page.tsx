@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
+import { getWsBaseUrl } from "@/lib/ws";
 
 type ChatMsg = {
     id: string;
@@ -87,8 +88,9 @@ export default function ChatPage() {
 
         function connectWs() {
             if (!active) return;
-            const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-            const ws = new WebSocket(`${protocol}//${window.location.host}/ws?matchId=demo`);
+            // const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+            const wsBase = getWsBaseUrl();
+            const ws = new WebSocket(`${wsBase}/ws?matchId=demo`);
             wsRef.current = ws;
 
             ws.onmessage = (event) => {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { getWsBaseUrl } from "@/lib/ws";
 
 type BallEvent = {
   id: string;
@@ -67,9 +68,8 @@ export default function HomePage() {
       if (!active) return;
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const since = lastSeqRef.current;
-      const ws = new WebSocket(
-        `${protocol}//${window.location.host}/ws?matchId=${MATCH_ID}&since=${since}`
-      );
+      const wsBase = getWsBaseUrl();
+      const ws = new WebSocket(`${wsBase}/ws?matchId=${MATCH_ID}&since=${since}`);
       wsRef.current = ws;
 
       ws.onopen = () => active && setWsConnected(true);
@@ -204,12 +204,12 @@ export default function HomePage() {
                   <span
                     key={b.id}
                     className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold tabular-nums ${b.isWicket
-                        ? "bg-rose-500 text-white"
-                        : b.runs === 6
-                          ? "bg-amber-400 text-slate-950"
-                          : b.runs === 4
-                            ? "bg-emerald-400 text-slate-950"
-                            : "bg-white/15 text-white"
+                      ? "bg-rose-500 text-white"
+                      : b.runs === 6
+                        ? "bg-amber-400 text-slate-950"
+                        : b.runs === 4
+                          ? "bg-emerald-400 text-slate-950"
+                          : "bg-white/15 text-white"
                       }`}
                   >
                     {b.isWicket ? "W" : b.runs}
@@ -255,10 +255,10 @@ export default function HomePage() {
                   >
                     <span
                       className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-bold tabular-nums ${b.isWicket
-                          ? "bg-rose-100 text-rose-700"
-                          : b.runs >= 4
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-white text-slate-700 ring-1 ring-slate-200"
+                        ? "bg-rose-100 text-rose-700"
+                        : b.runs >= 4
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-white text-slate-700 ring-1 ring-slate-200"
                         }`}
                     >
                       {b.isWicket ? "W" : b.runs}

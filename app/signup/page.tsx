@@ -2,29 +2,36 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import axios from "axios";
 import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function SignupPage() {
     const router = useRouter();
-    const { setSession } = useAuth();
+    const { isAuthenticated, isAdmin, hydrated, setSession } = useAuth();
 
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+
+    useEffect(() => {
+        if (hydrated && isAuthenticated) {
+            router.replace(isAdmin ? "/admin" : "/predict");
+        }
+    }, [hydrated, isAuthenticated, isAdmin, router]);
 
     async function onSubmit(e: FormEvent) {
         e.preventDefault();
         setError(null);
-        setLoading(true);
+        setSubmitting(true);
         try {
             const { data } = await api.post("/api/auth/signup", { name, email, password });
             setSession(data.token, data.user);
-            router.push("/predict");
+            router.replace("/predict");
+            router.refresh();
         } catch (err: unknown) {
             if (axios.isAxiosError(err)) {
                 setError(err.response?.data?.error || "Unable to sign up");
@@ -32,8 +39,14 @@ export default function SignupPage() {
                 setError("Unable to sign up");
             }
         } finally {
-            setLoading(false);
+            setSubmitting(false);
         }
+    }
+
+    if (!hydrated || isAuthenticated) {
+        return (
+            <div className="mx-auto my-auto h-96 w-full max-w-md animate-pulse rounded-3xl border border-slate-200 bg-white" />
+        );
     }
 
     return (
@@ -98,10 +111,10 @@ export default function SignupPage() {
                         />
                     </div>
                     <button
-                        disabled={loading}
+                        disabled={submitting}
                         className="mt-2 w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition hover:bg-emerald-700 disabled:opacity-60"
                     >
-                        {loading ? "Creating account..." : "Sign Up"}
+                        {submitting ? "Creating account..." : "Sign Up"}
                     </button>
                 </form>
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import axios from "axios";
 import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -10,20 +10,27 @@ import { useAuth } from "@/contexts/AuthContext";
 function LoginForm() {
     const router = useRouter();
     const searchParams = useSearchParams();
-    const { setSession } = useAuth();
+    const { isAuthenticated, isAdmin, hydrated, setSession } = useAuth();
 
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+
+    useEffect(() => {
+        if (hydrated && isAuthenticated) {
+            router.replace(isAdmin ? "/admin" : "/predict");
+        }
+    }, [hydrated, isAuthenticated, isAdmin, router]);
 
     async function onSubmit(e: FormEvent) {
         e.preventDefault();
         setError(null);
-        setLoading(true);
+        setSubmitting(true);
         try {
             const { data } = await api.post("/api/auth/login", { email, password });
             setSession(data.token, data.user);
+
             const next = searchParams.get("next");
             const target =
                 next && next.startsWith("/")
@@ -31,7 +38,9 @@ function LoginForm() {
                     : data.user.role === "admin"
                         ? "/admin"
                         : "/predict";
-            router.push(target);
+
+            router.replace(target);
+            router.refresh();
         } catch (err: unknown) {
             if (axios.isAxiosError(err)) {
                 setError(err.response?.data?.error || "Unable to sign in");
@@ -39,8 +48,14 @@ function LoginForm() {
                 setError("Unable to sign in");
             }
         } finally {
-            setLoading(false);
+            setSubmitting(false);
         }
+    }
+
+    if (!hydrated || isAuthenticated) {
+        return (
+            <div className="mx-auto my-auto h-96 w-full max-w-md animate-pulse rounded-3xl border border-slate-200 bg-white" />
+        );
     }
 
     return (
@@ -91,10 +106,10 @@ function LoginForm() {
                         />
                     </div>
                     <button
-                        disabled={loading}
+                        disabled={submitting}
                         className="mt-2 w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition hover:bg-emerald-700 disabled:opacity-60"
                     >
-                        {loading ? "Signing in..." : "Sign In"}
+                        {submitting ? "Signing in..." : "Sign In"}
                     </button>
                 </form>
 
